@@ -1,0 +1,173 @@
+@startuml Sequence_Authentication_Authorization
+
+actor "Usuario" as User
+participant "Frontend" as Frontend
+participant "API Gateway" as Gateway
+participant "Auth Service" as AuthSvc
+participant "User Service" as UserSvc
+participant "Database" as DB
+participant "Cache" as Redis
+participant "Email Service" as EmailSvc
+
+title Autenticación y Autorización - Flujo Completo
+
+== Registro de Usuario ==
+
+User -> Frontend: Completar formulario registro
+Frontend -> Frontend: Validación cliente (email, password strength)
+Frontend -> Gateway: POST /auth/register
+
+Gateway -> AuthSvc: Process registration
+AuthSvc -> AuthSvc: Validate input data
+AuthSvc -> DB: Check if email exists
+DB -> AuthSvc: Email availability
+
+alt Email ya existe
+    AuthSvc -> Gateway: 409 Email already exists
+    Gateway -> Frontend: Email conflict error
+    Frontend -> User: Solicitar email diferente
+else Email disponible
+    AuthSvc -> AuthSvc: Hash password (bcrypt)
+    AuthSvc -> AuthSvc: Generate email verification token
+    
+    AuthSvc -> DB: BEGIN transaction
+    AuthSvc -> DB: INSERT user record
+    AuthSvc -> DB: INSERT email verification token
+    AuthSvc -> DB: COMMIT transaction
+    
+    AuthSvc -> EmailSvc: Send verification email
+    EmailSvc -> User: Email con enlace de verificación
+    
+    AuthSvc -> Gateway: 201 User created
+    Gateway -> Frontend: Registration successful
+    Frontend -> User: Mostrar mensaje verificación
+end
+
+== Verificación de Email ==
+
+User -> User: Abrir email y hacer clic enlace
+User -> Frontend: GET /verify-email/{token}
+Frontend -> Gateway: GET /auth/verify-email/{token}
+Gateway -> AuthSvc: Verify email token
+
+AuthSvc -> DB: Query verification token
+DB -> AuthSvc: Token details
+
+alt Token válido y no expirado
+    AuthSvc -> DB: UPDATE user SET email_verified = true
+    AuthSvc -> DB: DELETE verification token
+    AuthSvc -> Gateway: Email verified successfully
+    Gateway -> Frontend: Verification success
+    Frontend -> User: Cuenta activada, redirigir a login
+else Token inválido/expirado
+    AuthSvc -> Gateway: 400 Invalid token
+    Gateway -> Frontend: Verification failed
+    Frontend -> User: Enlace inválido/expirado
+end
+
+== Login Process ==
+
+User -> Frontend: Ingresar credenciales
+Frontend -> Gateway: POST /auth/login
+Gateway -> AuthSvc: Authenticate user
+
+AuthSvc -> DB: Query user by email
+DB -> AuthSvc: User record
+
+alt Usuario existe y verificado
+    AuthSvc -> AuthSvc: Verify password (bcrypt.compare)
+    
+    alt Password correcto
+        AuthSvc -> AuthSvc: Generate JWT access token (15 min)
+        AuthSvc -> AuthSvc: Generate refresh token (30 days)
+        
+        AuthSvc -> Redis: Store refresh token
+        AuthSvc -> DB: UPDATE last_login_at
+        
+        AuthSvc -> Gateway: Login successful + tokens
+        Gateway -> Frontend: JWT tokens + user data
+        Frontend -> Frontend: Store tokens securely
+        Frontend -> User: Redirigir a dashboard
+        
+    else Password incorrecto
+        AuthSvc -> Gateway: 401 Invalid credentials
+        Gateway -> Frontend: Login failed
+        Frontend -> User: Credenciales incorrectas
+    end
+else Usuario no existe/no verificado
+    AuthSvc -> Gateway: 401 Invalid credentials
+    Gateway -> Frontend: Login failed
+    Frontend -> User: Credenciales incorrectas
+end
+
+== Acceso a Recurso Protegido ==
+
+User -> Frontend: Acceder a recurso protegido
+Frontend -> Gateway: GET /events/create (Authorization: Bearer {JWT})
+Gateway -> AuthSvc: Validate JWT token
+
+AuthSvc -> Redis: Check token blacklist
+Redis -> AuthSvc: Token not blacklisted
+
+AuthSvc -> AuthSvc: Verify JWT signature & expiration
+
+alt Token válido
+    AuthSvc -> AuthSvc: Extract user ID from token
+    AuthSvc -> Redis: Get user permissions (cache)
+    
+    alt Permissions en cache
+        Redis -> AuthSvc: Cached permissions
+    else Permissions no en cache
+        AuthSvc -> DB: Query user roles & permissions
+        DB -> AuthSvc: User permissions
+        AuthSvc -> Redis: Cache permissions (TTL: 1 hour)
+    end
+    
+    AuthSvc -> AuthSvc: Check required permission (create_event)
+    
+    alt Permission granted
+        AuthSvc -> Gateway: User authorized + user context
+        Gateway -> Frontend: Resource access granted
+        Frontend -> User: Mostrar recurso solicitado
+    else Permission denied
+        AuthSvc -> Gateway: 403 Insufficient permissions
+        Gateway -> Frontend: Access denied
+        Frontend -> User: Sin permisos para esta acción
+    end
+    
+else Token expirado/inválido
+    AuthSvc -> Gateway: 401 Token invalid
+    Gateway -> Frontend: Token expired
+    Frontend -> Frontend: Attempt token refresh
+    
+    alt Refresh token válido
+        Frontend -> Gateway: POST /auth/refresh
+        Gateway -> AuthSvc: Refresh access token
+        AuthSvc -> Redis: Validate refresh token
+        Redis -> AuthSvc: Refresh token valid
+        AuthSvc -> AuthSvc: Generate new access token
+        AuthSvc -> Gateway: New access token
+        Gateway -> Frontend: Tokens refreshed
+        Frontend -> Frontend: Retry original request
+    else Refresh token inválido
+        Frontend -> Frontend: Clear stored tokens
+        Frontend -> User: Redirigir a login
+    end
+end
+
+== Logout ==
+
+User -> Frontend: Hacer logout
+Frontend -> Gateway: POST /auth/logout
+Gateway -> AuthSvc: Process logout
+
+AuthSvc -> Redis: Add JWT to blacklist
+AuthSvc -> Redis: Remove refresh token
+AuthSvc -> Gateway: Logout successful
+Gateway -> Frontend: Logout confirmed
+Frontend -> Frontend: Clear stored tokens
+Frontend -> User: Redirigir a página pública
+
+note over User, EmailSvc: Autenticación completada\nPermisos verificados\nSesión segura establecida
+
+@enduml

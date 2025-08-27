@@ -1,0 +1,128 @@
+@startuml Sequence_Send_Invitations
+
+actor "Organizador" as Organizer
+participant "Frontend" as Frontend
+participant "API Gateway" as Gateway
+participant "Auth Service" as AuthSvc
+participant "Event Service" as EventSvc
+participant "Invitation Service" as InviteSvc
+participant "Notification Service" as NotifSvc
+participant "Template Service" as TemplateSvc
+participant "Database" as DB
+participant "Queue" as Queue
+participant "Email Service" as SendGrid
+
+title Envío de Invitaciones - Flujo Completo
+
+Organizer -> Frontend: Ir a gestión de invitaciones
+Frontend -> Gateway: GET /events/{eventId}/invitations
+Gateway -> AuthSvc: Verify organizer permissions
+AuthSvc -> Gateway: Permission granted
+Gateway -> Frontend: Invitation management interface
+
+Organizer -> Frontend: Subir lista de emails (CSV)
+Frontend -> Frontend: Validar formato CSV
+Frontend -> Frontend: Validar emails format
+
+alt Archivo CSV válido
+    Frontend -> Gateway: POST /events/{eventId}/invitations/bulk
+    Gateway -> InviteSvc: Process bulk invitations
+    
+    InviteSvc -> InviteSvc: Parse email list
+    InviteSvc -> InviteSvc: Remove duplicates
+    InviteSvc -> InviteSvc: Validate email formats
+    
+    InviteSvc -> EventSvc: Get event details for template
+    EventSvc -> DB: Query event data
+    DB -> EventSvc: Event details
+    EventSvc -> InviteSvc: Event info for template
+    
+    InviteSvc -> DB: BEGIN transaction
+    
+    loop Para cada email válido
+        InviteSvc -> InviteSvc: Generate unique invitation token
+        InviteSvc -> DB: INSERT invitation record
+        InviteSvc -> Queue: Queue invitation email
+    end
+    
+    InviteSvc -> DB: COMMIT transaction
+    InviteSvc -> Gateway: Bulk invitations queued
+    Gateway -> Frontend: Invitations processing started
+    Frontend -> Organizer: Mostrar progreso de envío
+    
+else Archivo inválido
+    Frontend -> Organizer: Mostrar errores de validación
+end
+
+== Procesamiento Asíncrono de Emails ==
+
+Queue -> NotifSvc: Process invitation email
+NotifSvc -> TemplateSvc: Get invitation template
+TemplateSvc -> DB: Query email template
+DB -> TemplateSvc: Template content
+TemplateSvc -> NotifSvc: Rendered template
+
+NotifSvc -> NotifSvc: Personalize email content
+NotifSvc -> NotifSvc: Generate invitation link
+
+NotifSvc -> SendGrid: Send invitation email
+SendGrid -> NotifSvc: Email sent confirmation
+
+alt Email enviado exitosamente
+    NotifSvc -> DB: UPDATE invitation SET sent_at = NOW()
+    NotifSvc -> Queue: Email sent successfully
+    
+else Error en envío
+    NotifSvc -> DB: UPDATE invitation SET status = 'failed'
+    NotifSvc -> Queue: Schedule retry (max 3 attempts)
+    
+    alt Max reintentos alcanzados
+        NotifSvc -> Queue: Add to failed queue for manual review
+    end
+end
+
+== Tracking de Invitaciones ==
+
+loop Cada invitación enviada
+    alt Usuario abre email
+        SendGrid -> NotifSvc: Webhook: email opened
+        NotifSvc -> DB: UPDATE invitation SET opened_at = NOW()
+    end
+    
+    alt Usuario hace clic en enlace
+        Frontend -> Gateway: GET /invite/{token}
+        Gateway -> InviteSvc: Process invitation click
+        InviteSvc -> DB: UPDATE invitation SET clicked_at = NOW()
+        InviteSvc -> Gateway: Invitation details
+        Gateway -> Frontend: Show invitation response page
+        
+        alt Usuario acepta invitación
+            Frontend -> Gateway: POST /invite/{token}/respond
+            Gateway -> InviteSvc: Record response
+            InviteSvc -> DB: UPDATE invitation SET response = 'accepted'
+            InviteSvc -> EventSvc: Check if auto-registration needed
+            
+            opt Auto-registro habilitado
+                EventSvc -> InviteSvc: Auto-register user
+                InviteSvc -> DB: INSERT registration record
+                InviteSvc -> NotifSvc: Send confirmation email
+            end
+        end
+    end
+end
+
+== Reporte Final ==
+
+Organizer -> Frontend: Ver estado de invitaciones
+Frontend -> Gateway: GET /events/{eventId}/invitations/stats
+Gateway -> InviteSvc: Get invitation statistics
+InviteSvc -> DB: Query invitation metrics
+DB -> InviteSvc: Aggregated stats
+InviteSvc -> Gateway: Statistics report
+Gateway -> Frontend: Invitation analytics
+Frontend -> Organizer: Mostrar métricas:
+note right of Frontend: - Total enviadas\n- Abiertas\n- Respuestas\n- Registros generados
+
+note over Organizer, SendGrid: Invitaciones enviadas\nTracking activado\nMétricas disponibles
+
+@enduml

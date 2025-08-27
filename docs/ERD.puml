@@ -1,0 +1,263 @@
+@startuml ERD_Event_Management_System
+
+!define ENTITY class
+!define PRIMARY_KEY <u>
+!define FOREIGN_KEY <i>
+
+' ===== ENTIDADES PRINCIPALES =====
+
+ENTITY users {
+  PRIMARY_KEY id : BIGINT
+  --
+  email : VARCHAR(255) UNIQUE NOT NULL
+  password_hash : VARCHAR(255) NOT NULL
+  first_name : VARCHAR(100) NOT NULL
+  last_name : VARCHAR(100) NOT NULL
+  phone : VARCHAR(20)
+  avatar_url : VARCHAR(500)
+  email_verified : BOOLEAN DEFAULT FALSE
+  is_active : BOOLEAN DEFAULT TRUE
+  created_at : TIMESTAMP DEFAULT NOW()
+  updated_at : TIMESTAMP DEFAULT NOW()
+  last_login_at : TIMESTAMP
+}
+
+ENTITY roles {
+  PRIMARY_KEY id : INT
+  --
+  name : VARCHAR(50) UNIQUE NOT NULL
+  description : TEXT
+  permissions : JSON
+  created_at : TIMESTAMP DEFAULT NOW()
+}
+
+ENTITY user_roles {
+  PRIMARY_KEY id : BIGINT
+  --
+  FOREIGN_KEY user_id : BIGINT NOT NULL
+  FOREIGN_KEY role_id : INT NOT NULL
+  assigned_at : TIMESTAMP DEFAULT NOW()
+  assigned_by : BIGINT
+}
+
+ENTITY organizations {
+  PRIMARY_KEY id : BIGINT
+  --
+  name : VARCHAR(200) NOT NULL
+  description : TEXT
+  website : VARCHAR(255)
+  phone : VARCHAR(20)
+  email : VARCHAR(255)
+  logo_url : VARCHAR(500)
+  address : TEXT
+  is_active : BOOLEAN DEFAULT TRUE
+  created_at : TIMESTAMP DEFAULT NOW()
+  updated_at : TIMESTAMP DEFAULT NOW()
+}
+
+ENTITY organization_members {
+  PRIMARY_KEY id : BIGINT
+  --
+  FOREIGN_KEY organization_id : BIGINT NOT NULL
+  FOREIGN_KEY user_id : BIGINT NOT NULL
+  FOREIGN_KEY role_id : INT NOT NULL
+  joined_at : TIMESTAMP DEFAULT NOW()
+  is_active : BOOLEAN DEFAULT TRUE
+}
+
+ENTITY event_categories {
+  PRIMARY_KEY id : INT
+  --
+  name : VARCHAR(100) UNIQUE NOT NULL
+  description : TEXT
+  color_code : VARCHAR(7)
+  icon : VARCHAR(50)
+  is_active : BOOLEAN DEFAULT TRUE
+}
+
+ENTITY venues {
+  PRIMARY_KEY id : BIGINT
+  --
+  name : VARCHAR(200) NOT NULL
+  address : TEXT NOT NULL
+  city : VARCHAR(100) NOT NULL
+  state : VARCHAR(100)
+  country : VARCHAR(100) NOT NULL
+  postal_code : VARCHAR(20)
+  latitude : DECIMAL(10,8)
+  longitude : DECIMAL(11,8)
+  capacity : INT
+  facilities : JSON
+  contact_info : JSON
+  is_active : BOOLEAN DEFAULT TRUE
+  created_at : TIMESTAMP DEFAULT NOW()
+}
+
+ENTITY events {
+  PRIMARY_KEY id : BIGINT
+  --
+  title : VARCHAR(255) NOT NULL
+  description : TEXT
+  FOREIGN_KEY category_id : INT
+  FOREIGN_KEY venue_id : BIGINT
+  FOREIGN_KEY organization_id : BIGINT
+  FOREIGN_KEY created_by : BIGINT NOT NULL
+  start_date : TIMESTAMP NOT NULL
+  end_date : TIMESTAMP NOT NULL
+  registration_start : TIMESTAMP
+  registration_end : TIMESTAMP
+  max_attendees : INT
+  current_attendees : INT DEFAULT 0
+  ticket_price : DECIMAL(10,2) DEFAULT 0.00
+  currency : VARCHAR(3) DEFAULT 'USD'
+  status : ENUM('draft', 'published', 'cancelled', 'completed') DEFAULT 'draft'
+  is_public : BOOLEAN DEFAULT TRUE
+  requires_approval : BOOLEAN DEFAULT FALSE
+  banner_url : VARCHAR(500)
+  tags : JSON
+  custom_fields : JSON
+  created_at : TIMESTAMP DEFAULT NOW()
+  updated_at : TIMESTAMP DEFAULT NOW()
+}
+
+ENTITY event_staff {
+  PRIMARY_KEY id : BIGINT
+  --
+  FOREIGN_KEY event_id : BIGINT NOT NULL
+  FOREIGN_KEY user_id : BIGINT NOT NULL
+  role : ENUM('organizer', 'moderator', 'support') NOT NULL
+  permissions : JSON
+  assigned_at : TIMESTAMP DEFAULT NOW()
+  assigned_by : BIGINT
+}
+
+ENTITY registrations {
+  PRIMARY_KEY id : BIGINT
+  --
+  FOREIGN_KEY event_id : BIGINT NOT NULL
+  FOREIGN_KEY user_id : BIGINT NOT NULL
+  registration_date : TIMESTAMP DEFAULT NOW()
+  status : ENUM('pending', 'confirmed', 'cancelled', 'waitlist') DEFAULT 'pending'
+  payment_status : ENUM('pending', 'paid', 'refunded', 'failed') DEFAULT 'pending'
+  special_requirements : TEXT
+  custom_data : JSON
+  confirmed_at : TIMESTAMP
+  cancelled_at : TIMESTAMP
+  cancellation_reason : TEXT
+}
+
+ENTITY tickets {
+  PRIMARY_KEY id : BIGINT
+  --
+  FOREIGN_KEY registration_id : BIGINT NOT NULL
+  ticket_code : VARCHAR(50) UNIQUE NOT NULL
+  qr_code : TEXT NOT NULL
+  issued_at : TIMESTAMP DEFAULT NOW()
+  is_used : BOOLEAN DEFAULT FALSE
+  used_at : TIMESTAMP
+  FOREIGN_KEY scanned_by : BIGINT
+}
+
+ENTITY attendance {
+  PRIMARY_KEY id : BIGINT
+  --
+  FOREIGN_KEY event_id : BIGINT NOT NULL
+  FOREIGN_KEY user_id : BIGINT NOT NULL
+  FOREIGN_KEY ticket_id : BIGINT NOT NULL
+  check_in_time : TIMESTAMP DEFAULT NOW()
+  check_out_time : TIMESTAMP
+  FOREIGN_KEY checked_in_by : BIGINT NOT NULL
+  notes : TEXT
+}
+
+ENTITY invitations {
+  PRIMARY_KEY id : BIGINT
+  --
+  FOREIGN_KEY event_id : BIGINT NOT NULL
+  email : VARCHAR(255) NOT NULL
+  FOREIGN_KEY invited_by : BIGINT NOT NULL
+  invitation_token : VARCHAR(255) UNIQUE NOT NULL
+  sent_at : TIMESTAMP DEFAULT NOW()
+  opened_at : TIMESTAMP
+  responded_at : TIMESTAMP
+  response : ENUM('accepted', 'declined', 'maybe')
+  expires_at : TIMESTAMP
+  personal_message : TEXT
+}
+
+ENTITY email_templates {
+  PRIMARY_KEY id : BIGINT
+  --
+  name : VARCHAR(100) UNIQUE NOT NULL
+  subject : VARCHAR(255) NOT NULL
+  content : TEXT NOT NULL
+  template_type : ENUM('invitation', 'confirmation', 'reminder', 'cancellation') NOT NULL
+  variables : JSON
+  is_active : BOOLEAN DEFAULT TRUE
+  created_at : TIMESTAMP DEFAULT NOW()
+  updated_at : TIMESTAMP DEFAULT NOW()
+}
+
+ENTITY notifications {
+  PRIMARY_KEY id : BIGINT
+  --
+  FOREIGN_KEY user_id : BIGINT NOT NULL
+  FOREIGN_KEY event_id : BIGINT
+  type : VARCHAR(50) NOT NULL
+  title : VARCHAR(255) NOT NULL
+  message : TEXT NOT NULL
+  is_read : BOOLEAN DEFAULT FALSE
+  sent_at : TIMESTAMP DEFAULT NOW()
+  read_at : TIMESTAMP
+  metadata : JSON
+}
+
+ENTITY audit_logs {
+  PRIMARY_KEY id : BIGINT
+  --
+  FOREIGN_KEY user_id : BIGINT
+  action : VARCHAR(100) NOT NULL
+  entity_type : VARCHAR(50) NOT NULL
+  entity_id : BIGINT
+  old_values : JSON
+  new_values : JSON
+  ip_address : VARCHAR(45)
+  user_agent : TEXT
+  created_at : TIMESTAMP DEFAULT NOW()
+}
+
+' ===== RELACIONES =====
+
+users ||--o{ user_roles : "tiene"
+roles ||--o{ user_roles : "asignado"
+
+users ||--o{ organization_members : "pertenece"
+organizations ||--o{ organization_members : "tiene"
+roles ||--o{ organization_members : "con rol"
+
+event_categories ||--o{ events : "categoriza"
+venues ||--o{ events : "aloja"
+organizations ||--o{ events : "organiza"
+users ||--o{ events : "crea"
+
+events ||--o{ event_staff : "tiene personal"
+users ||--o{ event_staff : "trabaja en"
+
+events ||--o{ registrations : "recibe"
+users ||--o{ registrations : "se registra"
+
+registrations ||--|| tickets : "genera"
+
+events ||--o{ attendance : "registra"
+users ||--o{ attendance : "asiste"
+tickets ||--|| attendance : "valida"
+
+events ||--o{ invitations : "envía"
+users ||--o{ invitations : "invita"
+
+users ||--o{ notifications : "recibe"
+events ||--o{ notifications : "genera"
+
+users ||--o{ audit_logs : "genera"
+
+@enduml

@@ -1,0 +1,126 @@
+@startuml Sequence_QR_Checkin
+
+actor "Staff" as Staff
+actor "Asistente" as Attendee
+participant "Mobile App" as MobileApp
+participant "API Gateway" as Gateway
+participant "Auth Service" as AuthSvc
+participant "Attendance Service" as AttendanceSvc
+participant "Ticket Service" as TicketSvc
+participant "Event Service" as EventSvc
+participant "Database" as DB
+participant "Cache" as Redis
+
+title Check-in con Código QR - Flujo Completo
+
+== Preparación del Staff ==
+Staff -> MobileApp: Abrir app check-in
+MobileApp -> Gateway: GET /events/{eventId}/check-in
+Gateway -> AuthSvc: Verify staff permissions
+AuthSvc -> DB: Check user role for event
+DB -> AuthSvc: Staff permissions confirmed
+AuthSvc -> Gateway: Access granted
+Gateway -> MobileApp: Check-in interface ready
+MobileApp -> Staff: Mostrar escáner QR
+
+== Proceso de Check-in ==
+Attendee -> Staff: Presenta ticket con QR
+Staff -> MobileApp: Escanear código QR
+MobileApp -> MobileApp: Decode QR content
+
+alt QR code legible
+    MobileApp -> Gateway: POST /tickets/validate
+    Gateway -> TicketSvc: Validate ticket code
+    TicketSvc -> Redis: Check ticket cache
+    
+    alt Ticket en cache
+        Redis -> TicketSvc: Cached ticket data
+    else Ticket no en cache
+        TicketSvc -> DB: Query ticket details
+        DB -> TicketSvc: Ticket + registration data
+        TicketSvc -> Redis: Cache ticket data (5 min TTL)
+    end
+    
+    TicketSvc -> TicketSvc: Validate ticket authenticity
+    
+    alt Ticket válido
+        TicketSvc -> EventSvc: Verify ticket belongs to event
+        EventSvc -> TicketSvc: Event verification OK
+        
+        alt Ticket ya usado
+            TicketSvc -> Gateway: 409 Already used
+            Gateway -> MobileApp: Ticket already scanned
+            MobileApp -> Staff: Mostrar alerta "Ya registrado"
+            
+            opt Permitir re-entrada
+                Staff -> MobileApp: Confirmar re-entrada
+                MobileApp -> Gateway: POST /attendance/re-entry
+                Gateway -> AttendanceSvc: Record re-entry
+                AttendanceSvc -> DB: INSERT re-entry record
+            end
+            
+        else Primer uso del ticket
+            TicketSvc -> DB: BEGIN transaction
+            TicketSvc -> DB: UPDATE ticket SET is_used = true, used_at = NOW()
+            
+            AttendanceSvc -> DB: INSERT attendance record
+            AttendanceSvc -> EventSvc: Update attendance count
+            EventSvc -> DB: UPDATE event.current_attendees += 1
+            
+            TicketSvc -> DB: COMMIT transaction
+            
+            TicketSvc -> Gateway: 200 Check-in successful
+            Gateway -> MobileApp: Check-in confirmed + attendee info
+            MobileApp -> Staff: ✅ Entrada confirmada
+            MobileApp -> Staff: Mostrar datos del asistente
+        end
+        
+    else Ticket inválido/falso
+        TicketSvc -> Gateway: 400 Invalid ticket
+        Gateway -> MobileApp: Ticket invalid
+        MobileApp -> Staff: ❌ Ticket inválido
+        
+        opt Verificación manual
+            Staff -> MobileApp: Buscar por nombre/email
+            MobileApp -> Gateway: GET /registrations/search
+            Gateway -> AttendanceSvc: Search registration
+            AttendanceSvc -> DB: Query by attendee info
+            DB -> AttendanceSvc: Registration found/not found
+            AttendanceSvc -> Gateway: Search results
+            Gateway -> MobileApp: Show registration details
+            
+            alt Registro encontrado
+                Staff -> MobileApp: Confirmar entrada manual
+                MobileApp -> Gateway: POST /attendance/manual
+                Gateway -> AttendanceSvc: Manual check-in
+                AttendanceSvc -> DB: Record manual attendance
+            end
+        end
+    end
+    
+else QR code ilegible
+    MobileApp -> Staff: Error escaneando QR
+    Staff -> MobileApp: Entrada manual de código
+    MobileApp -> Gateway: POST /tickets/validate (manual code)
+    note right: Continúa el mismo flujo de validación
+end
+
+== Modo Offline (Contingencia) ==
+alt Sin conexión internet
+    MobileApp -> MobileApp: Store check-in locally
+    MobileApp -> Staff: ⚠️ Guardado offline
+    
+    loop Cada 30 segundos
+        MobileApp -> Gateway: Ping connection
+        alt Conexión restaurada
+            MobileApp -> Gateway: Sync offline check-ins
+            Gateway -> AttendanceSvc: Bulk sync attendance
+            AttendanceSvc -> DB: Batch insert attendance records
+            MobileApp -> Staff: ✅ Sincronizado
+        end
+    end
+end
+
+note over Staff, Redis: Check-in completado\nAsistencia registrada\nContadores actualizados
+
+@enduml

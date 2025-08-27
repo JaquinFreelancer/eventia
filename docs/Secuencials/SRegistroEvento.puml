@@ -1,0 +1,112 @@
+@startuml Sequence_Event_Registration
+
+actor "Usuario" as User
+participant "Frontend" as Frontend
+participant "API Gateway" as Gateway
+participant "Auth Service" as AuthSvc
+participant "Event Service" as EventSvc
+participant "Registration Service" as RegSvc
+participant "Payment Service" as PaymentSvc
+participant "Notification Service" as NotifSvc
+participant "Database" as DB
+participant "Queue" as Queue
+participant "External Payment" as Stripe
+
+title Registro a Evento - Flujo Completo
+
+User -> Frontend: Ver evento público
+Frontend -> Gateway: GET /events/{eventId}
+Gateway -> EventSvc: Get event details
+EventSvc -> DB: Query event + availability
+DB -> EventSvc: Event data + slots available
+EventSvc -> Gateway: Event details
+Gateway -> Frontend: 200 OK + event info
+Frontend -> User: Mostrar detalles + botón registro
+
+User -> Frontend: Clic "Registrarse"
+
+alt Usuario no autenticado
+    Frontend -> Frontend: Redirect to /login
+    User -> Frontend: Login credentials
+    Frontend -> Gateway: POST /auth/login
+    Gateway -> AuthSvc: Authenticate user
+    AuthSvc -> DB: Verify credentials
+    DB -> AuthSvc: User authenticated
+    AuthSvc -> Gateway: JWT token + user data
+    Gateway -> Frontend: Login successful
+    Frontend -> Frontend: Redirect back to event
+end
+
+Frontend -> Gateway: POST /events/{eventId}/register
+Gateway -> AuthSvc: Verify JWT + user permissions
+AuthSvc -> Gateway: User authenticated
+
+Gateway -> RegSvc: Process registration request
+RegSvc -> EventSvc: Verify event status & availability
+EventSvc -> DB: Check current attendee count
+DB -> EventSvc: Available slots count
+
+alt Sin cupos disponibles
+    EventSvc -> RegSvc: No slots available
+    RegSvc -> Gateway: 409 Conflict
+    Gateway -> Frontend: Show waitlist option
+    
+    opt Usuario acepta waitlist
+        User -> Frontend: Acepta lista de espera
+        Frontend -> Gateway: POST /events/{eventId}/waitlist
+        Gateway -> RegSvc: Add to waitlist
+        RegSvc -> DB: INSERT waitlist record
+        RegSvc -> Gateway: Added to waitlist
+        Gateway -> Frontend: Waitlist confirmation
+    end
+else Cupos disponibles
+    RegSvc -> DB: BEGIN transaction
+    RegSvc -> DB: INSERT registration record
+    
+    alt Evento con costo
+        RegSvc -> PaymentSvc: Process payment
+        PaymentSvc -> Stripe: Create payment intent
+        Stripe -> PaymentSvc: Payment intent created
+        PaymentSvc -> Frontend: Payment client secret
+        Frontend -> User: Mostrar form de pago
+        User -> Frontend: Información de pago
+        Frontend -> Stripe: Confirm payment
+        Stripe -> PaymentSvc: Payment webhook (success/failed)
+        
+        alt Pago exitoso
+            PaymentSvc -> RegSvc: Payment confirmed
+        else Pago fallido
+            PaymentSvc -> RegSvc: Payment failed
+            RegSvc -> DB: ROLLBACK transaction
+            RegSvc -> Gateway: Payment failed
+            Gateway -> Frontend: Payment error
+            Frontend -> User: Mostrar error + reintentar
+        end
+    end
+    
+    alt Evento requiere aprobación
+        RegSvc -> DB: Set registration status = 'pending'
+        RegSvc -> Queue: Queue approval notification
+        Queue -> NotifSvc: Send approval notification to organizers
+    else Aprobación automática
+        RegSvc -> DB: Set registration status = 'confirmed'
+        RegSvc -> RegSvc: Generate ticket
+        RegSvc -> DB: INSERT ticket record with QR code
+    end
+    
+    RegSvc -> DB: COMMIT transaction
+    RegSvc -> EventSvc: Update attendee count
+    EventSvc -> DB: UPDATE event.current_attendees
+    
+    RegSvc -> Queue: Queue confirmation email
+    Queue -> NotifSvc: Send confirmation email
+    NotifSvc -> User: Email confirmación + ticket (si aplica)
+    
+    RegSvc -> Gateway: 201 Registration successful
+    Gateway -> Frontend: Registration confirmed
+    Frontend -> User: Mostrar confirmación + ticket
+end
+
+note over User, Stripe: Registro completado\nTicket generado (si aprobación automática)\nEmail de confirmación enviado
+
+@enduml

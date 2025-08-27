@@ -1,0 +1,131 @@
+@startuml System_Architecture_Event_Management
+
+!define RECTANGLE rectangle
+!define COMPONENT component
+!define DATABASE database
+!define CLOUD cloud
+!define INTERFACE interface
+
+' ===== PRESENTATION LAYER =====
+RECTANGLE "📱 Presentation Layer" as PresentationLayer {
+  COMPONENT "React Web App" as WebApp
+  COMPONENT "Mobile App (PWA)" as MobileApp
+  COMPONENT "Admin Dashboard" as AdminDashboard
+}
+
+' ===== API GATEWAY =====
+CLOUD "🌐 API Gateway" as APIGateway {
+  COMPONENT "Load Balancer" as LoadBalancer
+  COMPONENT "Rate Limiting" as RateLimit
+  COMPONENT "Authentication" as AuthGateway
+}
+
+' ===== APPLICATION LAYER =====
+RECTANGLE "⚙️ Application Layer" as ApplicationLayer {
+  
+  RECTANGLE "🔐 Auth Service" as AuthService {
+    COMPONENT "JWT Manager" as JWT
+    COMPONENT "User Management" as UserMgmt
+    COMPONENT "Role & Permissions" as RBAC
+  }
+  
+  RECTANGLE "🎯 Event Service" as EventService {
+    COMPONENT "Event CRUD" as EventCRUD
+    COMPONENT "Registration Logic" as RegLogic
+    COMPONENT "Ticket Generation" as TicketGen
+  }
+  
+  RECTANGLE "🏢 Organization Service" as OrgService {
+    COMPONENT "Org Management" as OrgMgmt
+    COMPONENT "Member Management" as MemberMgmt
+  }
+  
+  RECTANGLE "📧 Notification Service" as NotificationService {
+    COMPONENT "Email Handler" as EmailHandler
+    COMPONENT "Push Notifications" as PushNotif
+    COMPONENT "Template Engine" as Templates
+  }
+  
+  RECTANGLE "📊 Analytics Service" as AnalyticsService {
+    COMPONENT "Event Analytics" as EventAnalytics
+    COMPONENT "User Analytics" as UserAnalytics
+    COMPONENT "Report Generator" as Reports
+  }
+}
+
+' ===== INFRASTRUCTURE LAYER =====
+RECTANGLE "🛠️ Infrastructure Layer" as InfrastructureLayer {
+  
+  RECTANGLE "💾 Data Storage" as DataStorage {
+    DATABASE "PostgreSQL\n(Main DB)" as PostgreSQL
+    DATABASE "Redis\n(Cache)" as Redis
+    DATABASE "MongoDB\n(Analytics)" as MongoDB
+  }
+  
+  RECTANGLE "☁️ External Services" as ExternalServices {
+    CLOUD "AWS S3\n(File Storage)" as S3
+    CLOUD "Stripe\n(Payments)" as Stripe
+    CLOUD "SendGrid\n(Email)" as SendGrid
+    CLOUD "Firebase\n(Push Notif)" as Firebase
+  }
+  
+  RECTANGLE "🔧 Supporting Services" as SupportingServices {
+    COMPONENT "Message Queue\n(RabbitMQ)" as MessageQueue
+    COMPONENT "File Upload\n(Multer)" as FileUpload
+    COMPONENT "QR Generator" as QRGenerator
+    COMPONENT "PDF Generator" as PDFGenerator
+  }
+}
+
+' ===== MONITORING & SECURITY =====
+RECTANGLE "🔍 Monitoring & Security" as MonitoringSecurity {
+  COMPONENT "Logging\n(Winston)" as Logging
+  COMPONENT "Error Tracking\n(Sentry)" as ErrorTracking
+  COMPONENT "Performance\n(New Relic)" as Performance
+  COMPONENT "Security\n(Helmet)" as Security
+}
+
+' ===== CONNECTIONS =====
+
+' Presentation to Gateway
+WebApp --> LoadBalancer
+MobileApp --> LoadBalancer
+AdminDashboard --> LoadBalancer
+
+' Gateway to Services
+LoadBalancer --> AuthService
+LoadBalancer --> EventService
+LoadBalancer --> OrgService
+LoadBalancer --> NotificationService
+LoadBalancer --> AnalyticsService
+
+' Service Interactions
+EventService --> AuthService : "verify permissions"
+OrgService --> AuthService : "check roles"
+NotificationService --> EventService : "event updates"
+AnalyticsService --> EventService : "collect metrics"
+
+' Services to Infrastructure
+AuthService --> PostgreSQL
+AuthService --> Redis
+EventService --> PostgreSQL
+EventService --> Redis
+OrgService --> PostgreSQL
+NotificationService --> MessageQueue
+AnalyticsService --> MongoDB
+
+' External Service Connections
+NotificationService --> SendGrid
+NotificationService --> Firebase
+EventService --> Stripe
+FileUpload --> S3
+EventService --> QRGenerator
+AnalyticsService --> PDFGenerator
+
+' Monitoring Connections
+AuthService --> Logging
+EventService --> Logging
+NotificationService --> ErrorTracking
+EventService --> Performance
+
+@enduml

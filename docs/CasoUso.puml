@@ -1,0 +1,205 @@
+@startuml UseCase_Event_Management_System
+
+!define ACTOR actor
+!define USECASE usecase
+!define SYSTEM rectangle
+
+left to right direction
+skinparam packageStyle rectangle
+
+' ===== ACTORES =====
+
+ACTOR "Usuario Anónimo" as Anonymous
+ACTOR "Usuario Registrado" as User
+ACTOR "Organizador" as Organizer
+ACTOR "Administrador" as Admin
+ACTOR "Staff del Evento" as Staff
+ACTOR "Sistema de Pagos" as PaymentSystem
+ACTOR "Sistema de Email" as EmailSystem
+
+' ===== SISTEMA PRINCIPAL =====
+
+SYSTEM "Sistema de Gestión de Eventos" {
+
+  ' ===== CASOS DE USO PÚBLICOS =====
+  package "Gestión Pública" {
+    USECASE "Ver Eventos Públicos" as UC001
+    USECASE "Buscar Eventos" as UC002
+    USECASE "Ver Detalles del Evento" as UC003
+    USECASE "Ver Información de Venue" as UC004
+    USECASE "Responder Invitación" as UC005
+  }
+
+  ' ===== CASOS DE USO DE AUTENTICACIÓN =====
+  package "Autenticación" {
+    USECASE "Registrarse" as UC101
+    USECASE "Iniciar Sesión" as UC102
+    USECASE "Verificar Email" as UC103
+    USECASE "Recuperar Contraseña" as UC104
+    USECASE "Cerrar Sesión" as UC105
+  }
+
+  ' ===== CASOS DE USO DE PERFIL =====
+  package "Gestión de Perfil" {
+    USECASE "Ver Perfil" as UC201
+    USECASE "Editar Perfil" as UC202
+    USECASE "Cambiar Contraseña" as UC203
+    USECASE "Configurar Notificaciones" as UC204
+    USECASE "Eliminar Cuenta" as UC205
+  }
+
+  ' ===== CASOS DE USO DE EVENTOS =====
+  package "Gestión de Eventos" {
+    USECASE "Crear Evento" as UC301
+    USECASE "Editar Evento" as UC302
+    USECASE "Publicar Evento" as UC303
+    USECASE "Cancelar Evento" as UC304
+    USECASE "Duplicar Evento" as UC305
+    USECASE "Gestionar Staff del Evento" as UC306
+    USECASE "Ver Analíticas del Evento" as UC307
+  }
+
+  ' ===== CASOS DE USO DE REGISTRACIONES =====
+  package "Gestión de Registraciones" {
+    USECASE "Registrarse a Evento" as UC401
+    USECASE "Cancelar Registro" as UC402
+    USECASE "Aprobar Registro" as UC403
+    USECASE "Rechazar Registro" as UC404
+    USECASE "Generar Ticket" as UC405
+    USECASE "Descargar Ticket" as UC406
+    USECASE "Validar Ticket" as UC407
+  }
+
+  ' ===== CASOS DE USO DE ASISTENCIA =====
+  package "Control de Asistencia" {
+    USECASE "Check-in de Asistente" as UC501
+    USECASE "Check-out de Asistente" as UC502
+    USECASE "Escanear Código QR" as UC503
+    USECASE "Ver Lista de Asistencia" as UC504
+    USECASE "Exportar Lista de Asistentes" as UC505
+  }
+
+  ' ===== CASOS DE USO DE INVITACIONES =====
+  package "Gestión de Invitaciones" {
+    USECASE "Enviar Invitaciones" as UC601
+    USECASE "Gestionar Invitaciones" as UC602
+    USECASE "Enviar Recordatorios" as UC603
+    USECASE "Cancelar Invitación" as UC604
+  }
+
+  ' ===== CASOS DE USO DE ORGANIZACIONES =====
+  package "Gestión de Organizaciones" {
+    USECASE "Crear Organización" as UC701
+    USECASE "Editar Organización" as UC702
+    USECASE "Gestionar Miembros" as UC703
+    USECASE "Asignar Roles" as UC704
+    USECASE "Ver Eventos de Organización" as UC705
+  }
+
+  ' ===== CASOS DE USO DE VENUES =====
+  package "Gestión de Venues" {
+    USECASE "Crear Venue" as UC801
+    USECASE "Editar Venue" as UC802
+    USECASE "Verificar Disponibilidad" as UC803
+    USECASE "Gestionar Calendario" as UC804
+  }
+
+  ' ===== CASOS DE USO DE NOTIFICACIONES =====
+  package "Gestión de Notificaciones" {
+    USECASE "Ver Notificaciones" as UC901
+    USECASE "Marcar como Leída" as UC902
+    USECASE "Configurar Preferencias" as UC903
+    USECASE "Enviar Notificación Push" as UC904
+  }
+
+  ' ===== CASOS DE USO ADMINISTRATIVOS =====
+  package "Administración del Sistema" {
+    USECASE "Gestionar Usuarios" as UC1001
+    USECASE "Moderar Eventos" as UC1002
+    USECASE "Gestionar Categorías" as UC1003
+    USECASE "Ver Logs de Auditoría" as UC1004
+    USECASE "Configurar Sistema" as UC1005
+    USECASE "Ver Analíticas Globales" as UC1006
+  }
+}
+
+' ===== RELACIONES DE ACTORES =====
+
+Anonymous --> UC001
+Anonymous --> UC002
+Anonymous --> UC003
+Anonymous --> UC004
+Anonymous --> UC005
+Anonymous --> UC101
+Anonymous --> UC102
+Anonymous --> UC103
+Anonymous --> UC104
+
+User --> UC105
+User --> UC201
+User --> UC202
+User --> UC203
+User --> UC204
+User --> UC205
+User --> UC401
+User --> UC402
+User --> UC406
+User --> UC901
+User --> UC902
+User --> UC903
+
+Organizer --> UC301
+Organizer --> UC302
+Organizer --> UC303
+Organizer --> UC304
+Organizer --> UC305
+Organizer --> UC306
+Organizer --> UC307
+Organizer --> UC403
+Organizer --> UC404
+Organizer --> UC601
+Organizer --> UC602
+Organizer --> UC603
+Organizer --> UC604
+Organizer --> UC701
+Organizer --> UC702
+Organizer --> UC703
+Organizer --> UC704
+Organizer --> UC705
+Organizer --> UC801
+Organizer --> UC802
+Organizer --> UC803
+Organizer --> UC804
+
+Staff --> UC501
+Staff --> UC502
+Staff --> UC503
+Staff --> UC504
+Staff --> UC505
+
+Admin --> UC1001
+Admin --> UC1002
+Admin --> UC1003
+Admin --> UC1004
+Admin --> UC1005
+Admin --> UC1006
+
+' ===== RELACIONES CON SISTEMAS EXTERNOS =====
+
+UC401 --> PaymentSystem : procesar pago
+UC101 --> EmailSystem : enviar verificación
+UC103 --> EmailSystem : confirmar email
+UC104 --> EmailSystem : enviar reset
+UC601 --> EmailSystem : enviar invitaciones
+UC603 --> EmailSystem : enviar recordatorios
+UC904 --> EmailSystem : notificación email
+
+' ===== RELACIONES DE INCLUSIÓN Y EXTENSIÓN =====
+
+UC301 ..> UC405 : <<include>>
+UC403 ..> UC405 : <<include>>
+UC501 ..> UC407 : <<include>>
+UC601 ..> UC904 : <<extend>>
+UC401 ..> UC405 : <<include>>
+
+@enduml

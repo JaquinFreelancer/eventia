@@ -1,0 +1,68 @@
+@startuml Sequence_Create_Event
+
+actor "Organizador" as Organizer
+participant "Frontend" as Frontend
+participant "API Gateway" as Gateway
+participant "Auth Service" as AuthSvc
+participant "Event Service" as EventSvc
+participant "Venue Service" as VenueSvc
+participant "Database" as DB
+participant "File Storage" as S3
+participant "Cache" as Redis
+
+title Crear Evento - Flujo Completo
+
+Organizer -> Frontend: Clic "Crear Evento"
+Frontend -> Gateway: GET /events/create (form data)
+Gateway -> AuthSvc: Verify JWT token
+AuthSvc -> Redis: Check token cache
+Redis -> AuthSvc: Token valid + user info
+AuthSvc -> Gateway: User authenticated
+Gateway -> Frontend: 200 OK + form template
+
+Organizer -> Frontend: Completa formulario evento
+Frontend -> Frontend: Validación cliente
+
+alt Subir banner del evento
+    Frontend -> Gateway: POST /files/upload (image)
+    Gateway -> S3: Upload image file
+    S3 -> Gateway: Image URL
+    Gateway -> Frontend: File uploaded successfully
+end
+
+Frontend -> Gateway: POST /events (event data + image URL)
+Gateway -> AuthSvc: Verify permissions (create_event)
+AuthSvc -> Gateway: Permission granted
+
+Gateway -> EventSvc: Create event request
+EventSvc -> EventSvc: Validate event data
+
+alt Verificar disponibilidad del venue
+    EventSvc -> VenueSvc: Check venue availability
+    VenueSvc -> DB: Query venue bookings
+    DB -> VenueSvc: Booking conflicts
+    
+    alt Venue disponible
+        VenueSvc -> EventSvc: Venue available
+    else Venue ocupado
+        VenueSvc -> EventSvc: Venue conflict (dates)
+        EventSvc -> Gateway: 409 Conflict + suggestions
+        Gateway -> Frontend: Show conflict + alternatives
+        Frontend -> Organizer: Mostrar fechas sugeridas
+        note right: Usuario debe elegir nuevas fechas
+    end
+end
+
+EventSvc -> DB: BEGIN transaction
+EventSvc -> DB: INSERT event record
+EventSvc -> DB: INSERT event_staff (creator as organizer)
+EventSvc -> DB: COMMIT transaction
+
+EventSvc -> Redis: Cache event data
+EventSvc -> Gateway: 201 Created + event object
+Gateway -> Frontend: Event created successfully
+Frontend -> Organizer: Mostrar evento creado + opciones
+
+note over Organizer, Redis: Evento creado en estado "draft"\nListo para configuración adicional
+
+@enduml
